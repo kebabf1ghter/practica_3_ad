@@ -12,6 +12,186 @@ if 1 in ejercicios:
 
 if 2 in ejercicios:
     print('====EJERCICIO 2====')
+    import math
+    import numpy as np
+    import pandas as pd
+    from scipy import stats
+    from scipy.optimize import brentq
+    from statsmodels.stats.power import TTestPower
+
+    # ==============================================================================
+    # 1. CARGA DE DATOS Y ANÁLISIS EXPLORATORIO (cv_folds_spam.csv)
+    # ==============================================================================
+    df_cv = pd.read_csv('cv_folds_spam.csv')
+    df_cv['diff'] = df_cv['accuracy_modelo_b'] - df_cv['accuracy_modelo_a']
+    df_cv['diff_pp'] = df_cv['diff'] * 100
+
+    n = len(df_cv)
+    df_gl = n - 1  # Grados de libertad (n - 1 = 9)
+    folds_positivos = int((df_cv['diff'] > 0).sum())
+
+    cols_num = ['accuracy_modelo_a', 'accuracy_modelo_b', 'diff', 'diff_pp']
+    resumen = pd.DataFrame({
+        'fold': ['Media', 'Mediana', 'Desv. típica (s)'],
+        **{c: [df_cv[c].mean(), df_cv[c].median(), df_cv[c].std(ddof=1)] for c in cols_num}
+    })
+    tabla_completa = pd.concat([df_cv.astype({'fold': str}), resumen], ignore_index=True)
+
+    print("=== 1. TABLA FOLD A FOLD (CON MEDIA, MEDIANA Y DESV. TÍPICA) ===")
+    print(tabla_completa.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
+    print(f"\nFolds donde Modelo B > Modelo A: {folds_positivos}/{n}")
+
+    print("\n=== 2. ESTADÍSTICOS DESCRIPTIVOS ADICIONALES Y CONTEXTO ===")
+    for col in ['accuracy_modelo_a', 'accuracy_modelo_b', 'diff']:
+        s = df_cv[col]
+        iqr = s.quantile(0.75) - s.quantile(0.25)
+        print(f"{col:18s} | min={s.min():.4f} | max={s.max():.4f} | IQR={iqr:.4f}")
+
+    # Tasa de error media y reducción relativa del error
+    err_a = 1 - df_cv['accuracy_modelo_a'].mean()
+    err_b = 1 - df_cv['accuracy_modelo_b'].mean()
+    red_rel_error = (err_a - err_b) / err_a * 100
+    print(f"\nTasa de error media A      : {err_a*100:.2f}%")
+    print(f"Tasa de error media B      : {err_b*100:.2f}%")
+    print(f"Reducción relativa error   : {red_rel_error:.2f}%")
+
+    # Correlación entre modelos a través de los folds
+    r_ab, p_ab = stats.pearsonr(df_cv['accuracy_modelo_a'], df_cv['accuracy_modelo_b'])
+    factor_corr = 1 / math.sqrt(2 * (1 - r_ab))
+    print(f"\nCorrelación Pearson A vs B : r = {r_ab:.4f}, p = {p_ab:.6f}")
+    print(f"Factor aprox. 1/sqrt(2(1-r)): {factor_corr:.2f}")
+
+    # Contexto del Ejercicio 1 (normalidad y contraste no paramétrico)
+    sw_stat, sw_p = stats.shapiro(df_cv['diff'])
+    w_stat, w_p = stats.wilcoxon(df_cv['diff'])
+    print(f"\nShapiro-Wilk (diff)        : W = {sw_stat:.4f}, p = {sw_p:.4f}")
+    print(f"Wilcoxon (diff)            : W = {w_stat:.4f}, p = {w_p:.6f}")
+
+    # ==============================================================================
+    # 2. APARTADO 2a: d DE COHEN PARA MUESTRAS PAREADAS (d_z) Y MÉTRICAS ASOCIADAS
+    # ==============================================================================
+    mean_diff = df_cv['diff'].mean()
+    std_diff = df_cv['diff'].std(ddof=1)
+    se_diff = std_diff / np.sqrt(n)
+
+    # d de Cohen pareada (d_z)
+    d_cohen = mean_diff / std_diff
+
+    # Corrección exacta de Hedges (g_z) para muestra pequeña
+    J = math.gamma(df_gl / 2) / (math.sqrt(df_gl / 2) * math.gamma((df_gl - 1) / 2))
+    hedges_g = d_cohen * J
+
+    # Referencia d_av (estandarizada con desviación típica agrupada)
+    std_a = df_cv['accuracy_modelo_a'].std(ddof=1)
+    std_b = df_cv['accuracy_modelo_b'].std(ddof=1)
+    s_pooled = math.sqrt((std_a**2 + std_b**2) / 2)
+    d_av = mean_diff / s_pooled
+
+    # Contraste t pareado e IC 95% de la diferencia media
+    t_stat, p_val = stats.ttest_rel(df_cv['accuracy_modelo_b'], df_cv['accuracy_modelo_a'])
+    ci_diff_low, ci_diff_high = stats.t.interval(0.95, df=df_gl, loc=mean_diff, scale=se_diff)
+
+    # IC 95% exacto para d_z mediante distribución t no central
+    ncp_low = brentq(lambda nc: stats.nct.cdf(t_stat, df_gl, nc) - 0.975, -20, 30)
+    ncp_high = brentq(lambda nc: stats.nct.cdf(t_stat, df_gl, nc) - 0.025, -20, 30)
+    d_ci_low, d_ci_high = ncp_low / np.sqrt(n), ncp_high / np.sqrt(n)
+
+    print("\n=== 3. APARTADO 2a: TAMAÑO DEL EFECTO (d DE COHEN PAREADA) ===")
+    print(f"n (folds)                  : {n} (gl = {df_gl})")
+    print(f"Media diferencias (diff)   : {mean_diff:.6f} ({mean_diff*100:.2f} pp)")
+    print(f"Desv. típica (s_diff)      : {std_diff:.6f} ({std_diff*100:.2f} pp)")
+    print(f"Error estándar (SE_diff)   : {se_diff:.6f}")
+    print(f"IC 95% diferencia media    : [{ci_diff_low:.6f}, {ci_diff_high:.6f}]")
+    print(f"t pareado (gl={df_gl})           : t = {t_stat:.4f}, p = {p_val:.6f}")
+    print(f"d de Cohen (d_z)           : {d_cohen:.4f}")
+    print(f"IC 95% exacto de d_z       : [{d_ci_low:.4f}, {d_ci_high:.4f}]")
+    print(f"Factor J de Hedges (gl={df_gl})  : {J:.4f}")
+    print(f"g de Hedges (g_z)          : {hedges_g:.4f}")
+    print(f"s_pooled (A y B)           : {s_pooled:.6f}")
+    print(f"d_av (referencia marginal) : {d_av:.4f}")
+
+    # ==============================================================================
+    # 3. APARTADO 2b: ANÁLISIS DE POTENCIA Y TAMAÑO MUESTRAL
+    # ==============================================================================
+    power_analysis = TTestPower()
+
+    # Escenario estándar: bilateral, alpha = 0.05, potencia = 0.80
+    n_exact_80 = power_analysis.solve_power(
+        effect_size=d_cohen, alpha=0.05, power=0.80, alternative='two-sided'
+    )
+    n_req_80 = math.ceil(n_exact_80)
+    potencia_real_80 = power_analysis.power(
+        effect_size=d_cohen, nobs=n_req_80, alpha=0.05, alternative='two-sided'
+    )
+
+    # Referencias adicionales: unilateral y aproximación normal
+    n_unilateral = power_analysis.solve_power(
+        effect_size=d_cohen, alpha=0.05, power=0.80, alternative='larger'
+    )
+    z_alpha = stats.norm.ppf(1 - 0.05 / 2)
+    z_beta = stats.norm.ppf(0.80)
+    n_norm_approx = ((z_alpha + z_beta) / d_cohen) ** 2
+    t_crit_gl2 = stats.t.ppf(1 - 0.05 / 2, df=2)
+
+    # Potencia post-hoc con n = 10
+    potencia_n10 = power_analysis.power(
+        effect_size=d_cohen, nobs=n, alpha=0.05, alternative='two-sided'
+    )
+
+    # Tabla de escenarios (alpha y potencia objetivo)
+    escenarios = []
+    for alpha in [0.05, 0.01]:
+        for target_power in [0.80, 0.90, 0.95]:
+            n_ex = power_analysis.solve_power(
+                effect_size=d_cohen, alpha=alpha, power=target_power, alternative='two-sided'
+            )
+            n_c = math.ceil(n_ex)
+            p_real = power_analysis.power(
+                effect_size=d_cohen, nobs=n_c, alpha=alpha, alternative='two-sided'
+            )
+            escenarios.append((alpha, target_power, n_ex, n_c, p_real))
+
+    df_escenarios = pd.DataFrame(
+        escenarios,
+        columns=['alpha', 'potencia_objetivo', 'n_continuo', 'n_entero', 'potencia_real']
+    )
+
+    # Análisis de sensibilidad (bilateral, alpha=0.05, potencia=0.80)
+    sensibilidad = []
+    for etiqueta, d_val in [
+        ('Límite inferior IC 95% de d_z', d_ci_low),
+        ('g de Hedges (g_z)', hedges_g),
+        ('d de Cohen observada (d_z)', d_cohen),
+        ('Límite superior IC 95% de d_z', d_ci_high),
+    ]:
+        n_ex = power_analysis.solve_power(
+            effect_size=d_val, alpha=0.05, power=0.80, alternative='two-sided'
+        )
+        sensibilidad.append((etiqueta, d_val, n_ex, math.ceil(n_ex)))
+
+    df_sensibilidad = pd.DataFrame(
+        sensibilidad, columns=['escenario', 'd_supuesto', 'n_continuo', 'n_entero']
+    )
+
+    print("\n=== 4. APARTADO 2b: TAMAÑO MUESTRAL (DIFERENCIAS PAREADAS INDEPENDIENTES) ===")
+    print(f"Estándar (bilateral, alpha=0.05, pot=0.80): n_cont={n_exact_80:.4f} -> n={n_req_80} (pot_real={potencia_real_80:.4f})")
+    print(f"Unilateral (alpha=0.05, pot=0.80)         : n_cont={n_unilateral:.4f} -> n={math.ceil(n_unilateral)}")
+    print(f"Aprox. normal (bilateral, 0.05, 0.80)     : n_cont={n_norm_approx:.4f} -> n={math.ceil(n_norm_approx)} (t_crit gl=2: {t_crit_gl2:.3f})")
+    print(f"Potencia post-hoc con n=10 (alpha=0.05)   : {potencia_n10:.6f} ({potencia_n10*100:.2f}%)")
+
+    print("\nTabla de escenarios (d_z observado):")
+    print(df_escenarios.to_string(index=False))
+
+    print("\nAnálisis de sensibilidad (bilateral, alpha=0.05, potencia=0.80):")
+    print(df_sensibilidad.to_string(index=False))
+
+    # ==============================================================================
+    # 4. SOLAPAMIENTO DE ENTRENAMIENTO EN VALIDACIÓN CRUZADA k-FOLD
+    # ==============================================================================
+    print("\n=== 5. SOLAPAMIENTO DE ENTRENAMIENTO EN k-FOLD CV: (k - 2) / (k - 1) ===")
+    for k in [5, 10, 30]:
+        solapamiento = (k - 2) / (k - 1) * 100
+        print(f"k = {k:2d} folds -> solapamiento entre cualquier par de entrenamientos: {solapamiento:.2f}%")
 
 if 3 in ejercicios:
     print('====EJERCICIO 3====')
