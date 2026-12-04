@@ -195,6 +195,30 @@ if 2 in ejercicios:
 
 if 3 in ejercicios:
     print('====EJERCICIO 3====')
+
+    import pandas as pd
+
+    # 3(a). Tabla de aciertos y fallos de ambos modelos
+    predicciones = pd.read_csv("predicciones_test_spam.csv")
+
+    tabla = pd.crosstab(
+        predicciones["modelo_a_correcto"],
+        predicciones["modelo_b_correcto"],
+    ).reindex(index=[1, 0], columns=[1, 0], fill_value=0)
+
+    print(tabla)
+
+    # 3(b). Test de McNemar con corrección de continuidad
+    from math import erfc, sqrt
+
+    solo_a = tabla.loc[1, 0]
+    solo_b = tabla.loc[0, 1]
+
+    estadistico = (abs(solo_a - solo_b) - 1) ** 2 / (solo_a + solo_b)
+    p_valor = erfc(sqrt(estadistico / 2))
+
+    print(f"Estadístico de McNemar: {estadistico:.3f}")
+    print(f"p-valor: {p_valor:.4f}")
     
 if 4 in ejercicios:
     print('====EJERCICIO 4====')
