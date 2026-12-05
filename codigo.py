@@ -4,25 +4,27 @@ print("a nico le encanta el pene")
 # hacer cada ejercicio dentro de cada if
 # si solo queréis ejecutar vuestro ejercicio, poner solo el número del ejercicio en la lista esta
 # si no ignorar esto
+import math
+import numpy as np
+import pandas as pd
+from scipy import stats
+from scipy.optimize import brentq
+from statsmodels.stats.power import TTestPower
 
-ejercicios = [1,2,3,4,5,6]
+df_cv = pd.read_csv('cv_folds_spam.csv')
+predicciones = pd.read_csv("predicciones_test_spam.csv")
+
+ejercicios = [1,3,4,5,6]
 
 if 1 in ejercicios:
     print('====EJERCICIO 1====')
 
 if 2 in ejercicios:
     print('====EJERCICIO 2====')
-    import math
-    import numpy as np
-    import pandas as pd
-    from scipy import stats
-    from scipy.optimize import brentq
-    from statsmodels.stats.power import TTestPower
 
     # ==============================================================================
     # 1. CARGA DE DATOS Y ANÁLISIS EXPLORATORIO (cv_folds_spam.csv)
     # ==============================================================================
-    df_cv = pd.read_csv('cv_folds_spam.csv')
     df_cv['diff'] = df_cv['accuracy_modelo_b'] - df_cv['accuracy_modelo_a']
     df_cv['diff_pp'] = df_cv['diff'] * 100
 
@@ -196,10 +198,7 @@ if 2 in ejercicios:
 if 3 in ejercicios:
     print('====EJERCICIO 3====')
 
-    import pandas as pd
-
     # 3(a). Tabla de aciertos y fallos de ambos modelos
-    predicciones = pd.read_csv("predicciones_test_spam.csv")
 
     tabla = pd.crosstab(
         predicciones["modelo_a_correcto"],
@@ -225,6 +224,12 @@ if 4 in ejercicios:
 
 if 5 in ejercicios:
     print('====EJERCICIO 5====')
+    
+    # 3 a). Cálculo del odds ratio de discordancia
+
+    odds_ratio = tabla[1][0]/tabla[0][1]
+
+    print(f"OR (odds ratio de discordancia): {odds_ratio:.4f}")
 
 if 6 in ejercicios:
     print('====EJERCICIO 6====')
