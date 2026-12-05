@@ -198,7 +198,7 @@ if 2 in ejercicios:
 if 3 in ejercicios:
     print('====EJERCICIO 3====')
 
-    # 3(a). Tabla de aciertos y fallos de ambos modelos
+    # 3(a)
 
     tabla = pd.crosstab(
         predicciones["modelo_a_correcto"],
@@ -207,7 +207,7 @@ if 3 in ejercicios:
 
     print(tabla)
 
-    # 3(b). Test de McNemar con corrección de continuidad
+    # 3(b)
     from math import erfc, sqrt
 
     solo_a = tabla.loc[1, 0]
@@ -233,4 +233,66 @@ if 5 in ejercicios:
 
 if 6 in ejercicios:
     print('====EJERCICIO 6====')
+    # 6(a)
+    import pandas as pd
+    from scipy.stats import levene
 
+    latencias = pd.read_csv("latencia_inferencia_spam.csv")
+    latencia_a = latencias.loc[latencias["modelo"] == "A", "latencia_ms"]
+    latencia_b = latencias.loc[latencias["modelo"] == "B", "latencia_ms"]
+
+    estadistico, p_valor = levene(latencia_a, latencia_b, center="median")
+
+    print(f"Desviación típica de A: {latencia_a.std():.3f} ms")
+    print(f"Desviación típica de B: {latencia_b.std():.3f} ms")
+    print(f"Estadístico de Levene: {estadistico:.3f}")
+    print(f"p-valor: {p_valor:.4g}")
+
+    # 6(b)
+    from scipy.stats import ttest_ind
+
+    t_welch, p_welch = ttest_ind(latencia_a, latencia_b, equal_var=False)
+
+    print(f"Media de A: {latencia_a.mean():.3f} ms")
+    print(f"Media de B: {latencia_b.mean():.3f} ms")
+    print(f"Estadístico de Welch: {t_welch:.3f}")
+    print(f"p-valor de Welch: {p_welch:.4f}")
+
+    # 6(c)
+    import numpy as np
+
+    rng = np.random.default_rng(42)
+    repeticiones = 10_000
+
+    p95_a = np.percentile(latencia_a, 95)
+    p95_b = np.percentile(latencia_b, 95)
+
+    muestras_a = rng.choice(
+        latencia_a, size=(repeticiones, len(latencia_a)), replace=True
+    )
+    muestras_b = rng.choice(
+        latencia_b, size=(repeticiones, len(latencia_b)), replace=True
+    )
+
+    diferencias = (
+        np.percentile(muestras_b, 95, axis=1)
+        - np.percentile(muestras_a, 95, axis=1)
+    )
+    inferior, superior = np.percentile(diferencias, [2.5, 97.5])
+
+    print(f"P95 de A: {p95_a:.3f} ms")
+    print(f"P95 de B: {p95_b:.3f} ms")
+    print(f"Diferencia de P95 (B - A): {p95_b - p95_a:.3f} ms")
+    print(f"IC bootstrap del 95 %: [{inferior:.3f}, {superior:.3f}] ms")
+    # 6(d)
+    n_a = len(latencia_a)
+    n_b = len(latencia_b)
+
+    var_combinada = (
+        (n_a - 1) * latencia_a.var() + (n_b - 1) * latencia_b.var()
+    ) / (n_a + n_b - 2)
+
+    diferencia_medias = latencia_b.mean() - latencia_a.mean()
+    d_cohen = diferencia_medias / np.sqrt(var_combinada)
+
+    print(f"d de Cohen (B - A): {d_cohen:.4f}")
