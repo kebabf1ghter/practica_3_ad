@@ -11,18 +11,18 @@ from statsmodels.stats.power import TTestPower
 
 df_cv = pd.read_csv('cv_folds_spam.csv')
 predicciones = pd.read_csv("predicciones_test_spam.csv")
+latencias = pd.read_csv("latencia_inferencia_spam.csv")
 
-ejercicios = [1,3,4,5,6]
+ejercicios = [1,2,3,4,5,6]
 
 if 1 in ejercicios:
-    print('====EJERCICIO 1====')
+    print('\n====EJERCICIO 1====\n')
 
 if 2 in ejercicios:
-    print('====EJERCICIO 2====')
+    print('\n====EJERCICIO 2====\n')
 
-    # ==============================================================================
-    # 1. CARGA DE DATOS Y ANÁLISIS EXPLORATORIO (cv_folds_spam.csv)
-    # ==============================================================================
+    # 1. ANÁLISIS EXPLORATORIO
+
     df_cv['diff'] = df_cv['accuracy_modelo_b'] - df_cv['accuracy_modelo_a']
     df_cv['diff_pp'] = df_cv['diff'] * 100
 
@@ -61,37 +61,35 @@ if 2 in ejercicios:
     print(f"\nCorrelación Pearson A vs B : r = {r_ab:.4f}, p = {p_ab:.6f}")
     print(f"Factor aprox. 1/sqrt(2(1-r)): {factor_corr:.2f}")
 
-    # Contexto del Ejercicio 1 (normalidad y contraste no paramétrico)
-    sw_stat, sw_p = stats.shapiro(df_cv['diff'])
-    w_stat, w_p = stats.wilcoxon(df_cv['diff'])
-    print(f"\nShapiro-Wilk (diff)        : W = {sw_stat:.4f}, p = {sw_p:.4f}")
-    print(f"Wilcoxon (diff)            : W = {w_stat:.4f}, p = {w_p:.6f}")
-
-    # ==============================================================================
     # 2. APARTADO 2a: d DE COHEN PARA MUESTRAS PAREADAS (d_z) Y MÉTRICAS ASOCIADAS
-    # ==============================================================================
+
     mean_diff = df_cv['diff'].mean()
     std_diff = df_cv['diff'].std(ddof=1)
     se_diff = std_diff / np.sqrt(n)
 
     # d de Cohen pareada (d_z)
+
     d_cohen = mean_diff / std_diff
 
     # Corrección exacta de Hedges (g_z) para muestra pequeña
+
     J = math.gamma(df_gl / 2) / (math.sqrt(df_gl / 2) * math.gamma((df_gl - 1) / 2))
     hedges_g = d_cohen * J
 
     # Referencia d_av (estandarizada con desviación típica agrupada)
+
     std_a = df_cv['accuracy_modelo_a'].std(ddof=1)
     std_b = df_cv['accuracy_modelo_b'].std(ddof=1)
     s_pooled = math.sqrt((std_a**2 + std_b**2) / 2)
     d_av = mean_diff / s_pooled
 
     # Contraste t pareado e IC 95% de la diferencia media
+
     t_stat, p_val = stats.ttest_rel(df_cv['accuracy_modelo_b'], df_cv['accuracy_modelo_a'])
     ci_diff_low, ci_diff_high = stats.t.interval(0.95, df=df_gl, loc=mean_diff, scale=se_diff)
 
     # IC 95% exacto para d_z mediante distribución t no central
+
     ncp_low = brentq(lambda nc: stats.nct.cdf(t_stat, df_gl, nc) - 0.975, -20, 30)
     ncp_high = brentq(lambda nc: stats.nct.cdf(t_stat, df_gl, nc) - 0.025, -20, 30)
     d_ci_low, d_ci_high = ncp_low / np.sqrt(n), ncp_high / np.sqrt(n)
@@ -110,12 +108,12 @@ if 2 in ejercicios:
     print(f"s_pooled (A y B)           : {s_pooled:.6f}")
     print(f"d_av (referencia marginal) : {d_av:.4f}")
 
-    # ==============================================================================
     # 3. APARTADO 2b: ANÁLISIS DE POTENCIA Y TAMAÑO MUESTRAL
-    # ==============================================================================
+
     power_analysis = TTestPower()
 
     # Escenario estándar: bilateral, alpha = 0.05, potencia = 0.80
+
     n_exact_80 = power_analysis.solve_power(
         effect_size=d_cohen, alpha=0.05, power=0.80, alternative='two-sided'
     )
@@ -125,6 +123,7 @@ if 2 in ejercicios:
     )
 
     # Referencias adicionales: unilateral y aproximación normal
+
     n_unilateral = power_analysis.solve_power(
         effect_size=d_cohen, alpha=0.05, power=0.80, alternative='larger'
     )
@@ -134,11 +133,13 @@ if 2 in ejercicios:
     t_crit_gl2 = stats.t.ppf(1 - 0.05 / 2, df=2)
 
     # Potencia post-hoc con n = 10
+
     potencia_n10 = power_analysis.power(
         effect_size=d_cohen, nobs=n, alpha=0.05, alternative='two-sided'
     )
 
     # Tabla de escenarios (alpha y potencia objetivo)
+
     escenarios = []
     for alpha in [0.05, 0.01]:
         for target_power in [0.80, 0.90, 0.95]:
@@ -185,18 +186,16 @@ if 2 in ejercicios:
     print("\nAnálisis de sensibilidad (bilateral, alpha=0.05, potencia=0.80):")
     print(df_sensibilidad.to_string(index=False))
 
-    
 
-    # ==============================================================================
     # 4. SOLAPAMIENTO DE ENTRENAMIENTO EN VALIDACIÓN CRUZADA k-FOLD
-    # ==============================================================================
+
     print("\n=== 5. SOLAPAMIENTO DE ENTRENAMIENTO EN k-FOLD CV: (k - 2) / (k - 1) ===")
     for k in [5, 10, 30]:
         solapamiento = (k - 2) / (k - 1) * 100
         print(f"k = {k:2d} folds -> solapamiento entre cualquier par de entrenamientos: {solapamiento:.2f}%")
 
 if 3 in ejercicios:
-    print('====EJERCICIO 3====')
+    print('\n====EJERCICIO 3====\n')
 
     # 3(a)
 
@@ -212,95 +211,86 @@ if 3 in ejercicios:
 
     solo_a = tabla.loc[1, 0]
     solo_b = tabla.loc[0, 1]
+    ambos = tabla.loc[1, 1]
+    ninguno = tabla.loc[0, 0]
 
-    estadistico = (abs(solo_a - solo_b) - 1) ** 2 / (solo_a + solo_b)
-    p_valor = erfc(sqrt(estadistico / 2))
+    estadistico_mcn = (abs(solo_a - solo_b) - 1) ** 2 / (solo_a + solo_b)
+    p_valor_mcn = erfc(sqrt(estadistico_mcn / 2))
 
-    print(f"Estadístico de McNemar: {estadistico:.3f}")
-    print(f"p-valor: {p_valor:.4f}")
+    print(f"Estadístico de McNemar: {estadistico_mcn:.3f}")
+    print(f"p-valor: {p_valor_mcn:.4f}")
     
 if 4 in ejercicios:
-    print('====EJERCICIO 4====')
+    print('\n====EJERCICIO 4====\n')
     
 
-import numpy as np
-import pandas as pd
-from scipy import stats
+    a = predicciones["modelo_a_correcto"].to_numpy()
+    b = predicciones["modelo_b_correcto"].to_numpy()
+    n_pred = len(predicciones)
 
-df = pd.read_csv("predicciones_test_spam.csv")
-a = df["modelo_a_correcto"].to_numpy()
-b = df["modelo_b_correcto"].to_numpy()
-n = len(df)
-
-# ---------------------------------------------------------------
-# (a) Accuracy global y contraste de dos proporciones independientes
-# ---------------------------------------------------------------
-x_a, x_b = a.sum(), b.sum()
-p_a, p_b = x_a / n, x_b / n
-print(f"Accuracy A: {x_a}/{n} = {p_a:.4f}")
-print(f"Accuracy B: {x_b}/{n} = {p_b:.4f}")
-print(f"Diferencia B - A: {p_b - p_a:.4f}")
+    # ---------------------------------------------------------------
+    # (a) Accuracy global y contraste de dos proporciones independientes
+    # ---------------------------------------------------------------
+    x_a, x_b = a.sum(), b.sum()
+    p_a, p_b = x_a / n_pred, x_b / n_pred
+    print(f"Accuracy A: {x_a}/{n_pred} = {p_a:.4f}")
+    print(f"Accuracy B: {x_b}/{n_pred} = {p_b:.4f}")
+    print(f"Diferencia B - A: {p_b - p_a:.4f}")
 
 # H0: p_A = p_B   frente a   H1: p_A != p_B
 # Proporción combinada bajo H0
-p_pool = (x_a + x_b) / (2 * n)
-se_indep = np.sqrt(p_pool * (1 - p_pool) * (1 / n + 1 / n))
-z = (p_b - p_a) / se_indep
-p_indep = 2 * stats.norm.sf(abs(z))
-print("\n--- Contraste de dos proporciones independientes (Z) ---")
-print(f"Proporción combinada: {p_pool:.4f}")
-print(f"Error estándar (independientes): {se_indep:.5f}")
-print(f"Z = {z:.4f}   p-valor = {p_indep:.4f}")
+    p_pool = (x_a + x_b) / (2 * n_pred)
+    se_indep = np.sqrt(p_pool * (1 - p_pool) * (1 / n_pred + 1 / n_pred))
+    z = (p_b - p_a) / se_indep
+    p_indep = 2 * stats.norm.sf(abs(z))
+    print("\n--- Contraste de dos proporciones independientes (Z) ---")
+    print(f"Proporción combinada: {p_pool:.4f}")
+    print(f"Error estándar (independientes): {se_indep:.5f}")
+    print(f"Z = {z:.4f}   p-valor = {p_indep:.4f}")
 
 # Versión equivalente con chi-cuadrado sobre la tabla 2x2 modelo x acierto
-tabla_indep = np.array([[x_a, n - x_a],
-                        [x_b, n - x_b]])
-chi2_sin, p_chi_sin, _, _ = stats.chi2_contingency(tabla_indep, correction=False)
-chi2_yates, p_chi_yates, _, _ = stats.chi2_contingency(tabla_indep, correction=True)
-print(f"Chi2 sin corrección = {chi2_sin:.4f} (= Z^2)   p-valor = {p_chi_sin:.4f}")
-print(f"Chi2 con corrección de Yates = {chi2_yates:.4f}   p-valor = {p_chi_yates:.4f}")
+    tabla_indep = np.array([[x_a, n_pred - x_a],
+                        [x_b, n_pred - x_b]])
+    chi2_sin, p_chi_sin, _, _ = stats.chi2_contingency(tabla_indep, correction=False)
+    chi2_yates, p_chi_yates, _, _ = stats.chi2_contingency(tabla_indep, correction=True)
+    print(f"Chi2 sin corrección = {chi2_sin:.4f} (= Z^2)   p-valor = {p_chi_sin:.4f}")
+    print(f"Chi2 con corrección de Yates = {chi2_yates:.4f}   p-valor = {p_chi_yates:.4f}")
 
 # ---------------------------------------------------------------
 # (b) Comparación con McNemar (con corrección de continuidad)
 # ---------------------------------------------------------------
-n11 = int(((a == 1) & (b == 1)).sum())   # ambos aciertan
-n10 = int(((a == 1) & (b == 0)).sum())   # solo A acierta
-n01 = int(((a == 0) & (b == 1)).sum())   # solo B acierta
-n00 = int(((a == 0) & (b == 0)).sum())   # ambos fallan
-print("\n--- Tabla pareada ---")
-print(f"Ambos aciertan: {n11}  Solo A: {n10}  Solo B: {n01}  Ambos fallan: {n00}")
-
-chi2_mc = (abs(n01 - n10) - 1) ** 2 / (n01 + n10)
-p_mc = stats.chi2.sf(chi2_mc, df=1)
-p_mc_exacto = stats.binomtest(n01, n01 + n10, 0.5).pvalue
-print(f"McNemar chi2 = {chi2_mc:.4f}   p-valor = {p_mc:.4f}")
-print(f"McNemar exacto (binomial) p-valor = {p_mc_exacto:.4f}")
-
-print("\n--- Comparación de p-valores ---")
-print(f"Proporciones independientes: {p_indep:.4f}")
-print(f"McNemar:                     {p_mc:.4f}")
-print(f"Más conservador: {'proporciones independientes' if p_indep > p_mc else 'McNemar'}")
+    print("\n--- Tabla pareada ---")
+    print(f"Ambos aciertan: {ambos}  Solo A: {solo_a}  Solo B: {solo_b}  Ambos fallan: {ninguno}")
+    
+    p_mc_exacto = stats.binomtest(solo_a, solo_a + solo_b, 0.5).pvalue
+    print(f"McNemar chi2 = {estadistico_mcn:.4f}   p-valor = {p_valor_mcn:.4f}")
+    print(f"McNemar exacto (binomial) p-valor = {p_mc_exacto:.4f}")
+    
+    print("\n--- Comparación de p-valores ---")
+    print(f"Proporciones independientes: {p_indep:.4f}")
+    print(f"McNemar:                     {p_valor_mcn:.4f}")
+    print(f"Más conservador: {'proporciones independientes' if p_indep > p_valor_mcn else 'McNemar'}")
 
 # ---------------------------------------------------------------
 # Qué información se pierde: correlación entre aciertos y varianza
 # ---------------------------------------------------------------
 # Error estándar correcto de la diferencia de proporciones pareadas
-se_pareado = np.sqrt((n01 + n10) - (n01 - n10) ** 2 / n) / n
-z_pareado = (p_b - p_a) / se_pareado
-phi = np.corrcoef(a, b)[0, 1]
-print("\n--- Información que ignora el enfoque independiente ---")
-print(f"Concordantes (ambos bien + ambos mal): {n11 + n00} de {n} "
-      f"({(n11 + n00) / n:.1%})")
-print(f"Discordantes: {n01 + n10} ({(n01 + n10) / n:.1%})")
-print(f"Correlación (phi) entre aciertos de A y B: {phi:.4f}")
-print(f"Error estándar pareado de la diferencia: {se_pareado:.5f}")
-print(f"Error estándar suponiendo independencia: {se_indep:.5f}")
-print(f"Cociente SE_indep / SE_pareado: {se_indep / se_pareado:.3f}")
-print(f"Z pareado (Wald, sin corrección) = {z_pareado:.4f}   "
-      f"p-valor = {2 * stats.norm.sf(abs(z_pareado)):.4f}")
+    se_pareado = np.sqrt((solo_b + solo_a) - (solo_b - solo_a) ** 2 / n_pred) / n_pred
+    z_pareado = (p_b - p_a) / se_pareado
+    phi = np.corrcoef(a, b)[0, 1]
+    print("\n--- Información que ignora el enfoque independiente ---")
+    print(f"Concordantes (ambos bien + ambos mal): {ambos + ninguno} de {n_pred} "
+          f"({(ambos + ninguno) / n_pred:.1%})")
+    print(f"Discordantes: {solo_b + solo_a} ({(solo_b + solo_a) / n_pred:.1%})")
+    print(f"Correlación (phi) entre aciertos de A y B: {phi:.4f}")
+    print(f"Error estándar pareado de la diferencia: {se_pareado:.5f}")
+    print(f"Error estándar suponiendo independencia: {se_indep:.5f}")
+    print(f"Cociente SE_indep / SE_pareado: {se_indep / se_pareado:.3f}")
+    print(f"Z pareado (Wald, sin corrección) = {z_pareado:.4f}   "
+          f"p-valor = {2 * stats.norm.sf(abs(z_pareado)):.4f}")
 
 if 5 in ejercicios:
-    print('====EJERCICIO 5====')
+    print('\n====EJERCICIO 5====\n')
     
     # 3 a). Cálculo del odds ratio de discordancia
 
@@ -309,12 +299,10 @@ if 5 in ejercicios:
     print(f"OR (odds ratio de discordancia): {odds_ratio:.4f}")
 
 if 6 in ejercicios:
-    print('====EJERCICIO 6====')
+    print('\n====EJERCICIO 6====\n')
     # 6(a)
-    import pandas as pd
     from scipy.stats import levene
 
-    latencias = pd.read_csv("latencia_inferencia_spam.csv")
     latencia_a = latencias.loc[latencias["modelo"] == "A", "latencia_ms"]
     latencia_b = latencias.loc[latencias["modelo"] == "B", "latencia_ms"]
 
@@ -336,7 +324,6 @@ if 6 in ejercicios:
     print(f"p-valor de Welch: {p_welch:.4f}")
 
     # 6(c)
-    import numpy as np
 
     rng = np.random.default_rng(42)
     repeticiones = 10_000
