@@ -1,5 +1,3 @@
-print("a nico le encanta el pene")
-
 # forma fácil de hacer los códigos: 
 # hacer cada ejercicio dentro de cada if
 # si solo queréis ejecutar vuestro ejercicio, poner solo el número del ejercicio en la lista esta
@@ -187,6 +185,8 @@ if 2 in ejercicios:
     print("\nAnálisis de sensibilidad (bilateral, alpha=0.05, potencia=0.80):")
     print(df_sensibilidad.to_string(index=False))
 
+    
+
     # ==============================================================================
     # 4. SOLAPAMIENTO DE ENTRENAMIENTO EN VALIDACIÓN CRUZADA k-FOLD
     # ==============================================================================
@@ -221,6 +221,83 @@ if 3 in ejercicios:
     
 if 4 in ejercicios:
     print('====EJERCICIO 4====')
+    
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+df = pd.read_csv("predicciones_test_spam.csv")
+a = df["modelo_a_correcto"].to_numpy()
+b = df["modelo_b_correcto"].to_numpy()
+n = len(df)
+
+# ---------------------------------------------------------------
+# (a) Accuracy global y contraste de dos proporciones independientes
+# ---------------------------------------------------------------
+x_a, x_b = a.sum(), b.sum()
+p_a, p_b = x_a / n, x_b / n
+print(f"Accuracy A: {x_a}/{n} = {p_a:.4f}")
+print(f"Accuracy B: {x_b}/{n} = {p_b:.4f}")
+print(f"Diferencia B - A: {p_b - p_a:.4f}")
+
+# H0: p_A = p_B   frente a   H1: p_A != p_B
+# Proporción combinada bajo H0
+p_pool = (x_a + x_b) / (2 * n)
+se_indep = np.sqrt(p_pool * (1 - p_pool) * (1 / n + 1 / n))
+z = (p_b - p_a) / se_indep
+p_indep = 2 * stats.norm.sf(abs(z))
+print("\n--- Contraste de dos proporciones independientes (Z) ---")
+print(f"Proporción combinada: {p_pool:.4f}")
+print(f"Error estándar (independientes): {se_indep:.5f}")
+print(f"Z = {z:.4f}   p-valor = {p_indep:.4f}")
+
+# Versión equivalente con chi-cuadrado sobre la tabla 2x2 modelo x acierto
+tabla_indep = np.array([[x_a, n - x_a],
+                        [x_b, n - x_b]])
+chi2_sin, p_chi_sin, _, _ = stats.chi2_contingency(tabla_indep, correction=False)
+chi2_yates, p_chi_yates, _, _ = stats.chi2_contingency(tabla_indep, correction=True)
+print(f"Chi2 sin corrección = {chi2_sin:.4f} (= Z^2)   p-valor = {p_chi_sin:.4f}")
+print(f"Chi2 con corrección de Yates = {chi2_yates:.4f}   p-valor = {p_chi_yates:.4f}")
+
+# ---------------------------------------------------------------
+# (b) Comparación con McNemar (con corrección de continuidad)
+# ---------------------------------------------------------------
+n11 = int(((a == 1) & (b == 1)).sum())   # ambos aciertan
+n10 = int(((a == 1) & (b == 0)).sum())   # solo A acierta
+n01 = int(((a == 0) & (b == 1)).sum())   # solo B acierta
+n00 = int(((a == 0) & (b == 0)).sum())   # ambos fallan
+print("\n--- Tabla pareada ---")
+print(f"Ambos aciertan: {n11}  Solo A: {n10}  Solo B: {n01}  Ambos fallan: {n00}")
+
+chi2_mc = (abs(n01 - n10) - 1) ** 2 / (n01 + n10)
+p_mc = stats.chi2.sf(chi2_mc, df=1)
+p_mc_exacto = stats.binomtest(n01, n01 + n10, 0.5).pvalue
+print(f"McNemar chi2 = {chi2_mc:.4f}   p-valor = {p_mc:.4f}")
+print(f"McNemar exacto (binomial) p-valor = {p_mc_exacto:.4f}")
+
+print("\n--- Comparación de p-valores ---")
+print(f"Proporciones independientes: {p_indep:.4f}")
+print(f"McNemar:                     {p_mc:.4f}")
+print(f"Más conservador: {'proporciones independientes' if p_indep > p_mc else 'McNemar'}")
+
+# ---------------------------------------------------------------
+# Qué información se pierde: correlación entre aciertos y varianza
+# ---------------------------------------------------------------
+# Error estándar correcto de la diferencia de proporciones pareadas
+se_pareado = np.sqrt((n01 + n10) - (n01 - n10) ** 2 / n) / n
+z_pareado = (p_b - p_a) / se_pareado
+phi = np.corrcoef(a, b)[0, 1]
+print("\n--- Información que ignora el enfoque independiente ---")
+print(f"Concordantes (ambos bien + ambos mal): {n11 + n00} de {n} "
+      f"({(n11 + n00) / n:.1%})")
+print(f"Discordantes: {n01 + n10} ({(n01 + n10) / n:.1%})")
+print(f"Correlación (phi) entre aciertos de A y B: {phi:.4f}")
+print(f"Error estándar pareado de la diferencia: {se_pareado:.5f}")
+print(f"Error estándar suponiendo independencia: {se_indep:.5f}")
+print(f"Cociente SE_indep / SE_pareado: {se_indep / se_pareado:.3f}")
+print(f"Z pareado (Wald, sin corrección) = {z_pareado:.4f}   "
+      f"p-valor = {2 * stats.norm.sf(abs(z_pareado)):.4f}")
 
 if 5 in ejercicios:
     print('====EJERCICIO 5====')
