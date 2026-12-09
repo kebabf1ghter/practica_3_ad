@@ -15,7 +15,7 @@ df_cv = pd.read_csv('cv_folds_spam.csv')
 predicciones = pd.read_csv("predicciones_test_spam.csv")
 latencias = pd.read_csv("latencia_inferencia_spam.csv")
 
-ejercicios = [1]
+ejercicios = [1,2,3,4,5,6]
 
 if 1 in ejercicios:
     print('\n====EJERCICIO 1====\n')
