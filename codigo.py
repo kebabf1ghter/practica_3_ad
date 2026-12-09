@@ -8,15 +8,105 @@ import pandas as pd
 from scipy import stats
 from scipy.optimize import brentq
 from statsmodels.stats.power import TTestPower
+import matplotlib.pyplot as plt
+
 
 df_cv = pd.read_csv('cv_folds_spam.csv')
 predicciones = pd.read_csv("predicciones_test_spam.csv")
 latencias = pd.read_csv("latencia_inferencia_spam.csv")
 
-ejercicios = [1,2,3,4,5,6]
+ejercicios = [1]
 
 if 1 in ejercicios:
     print('\n====EJERCICIO 1====\n')
+    # ==============================================================================
+    # 1. CARGA DE DATOS Y DIFERENCIAS FOLD A FOLD (cv_folds_spam.csv)
+    # ==============================================================================
+
+    df_cv['diff'] = df_cv['accuracy_modelo_b'] - df_cv['accuracy_modelo_a']
+
+    diff = df_cv['diff']
+    n = len(diff)
+    df_gl = n - 1  # Grados de libertad (n - 1 = 9)
+
+    # Estadísticos descriptivos de las diferencias
+    media_a = df_cv['accuracy_modelo_a'].mean()
+    media_b = df_cv['accuracy_modelo_b'].mean()
+    media_diff = diff.mean()
+    mediana_diff = diff.median()
+    std_diff = diff.std(ddof=1)
+    se_diff = std_diff / np.sqrt(n)
+    ic_low, ic_high = stats.t.interval(0.95, df=df_gl, loc=media_diff, scale=se_diff)
+    folds_b_mejor = int((diff > 0).sum())
+
+    # ==============================================================================
+    # 2. APARTADO 1a: NORMALIDAD (SHAPIRO-WILK Y GRÁFICO Q-Q)
+    # ==============================================================================
+    w_shapiro, p_shapiro = stats.shapiro(diff)
+    (_, _), (_, _, r_qq) = stats.probplot(diff, dist="norm", plot=None)
+
+    fig, ax = plt.subplots(figsize=(6.5, 4.8))
+    stats.probplot(diff, dist="norm", plot=ax)
+    ax.set_title('Gráfico Q-Q de las diferencias de accuracy (Modelo B - Modelo A)', fontsize=11)
+    ax.set_xlabel('Cuantiles teóricos (Normal estándar)')
+    ax.set_ylabel('Diferencias observadas (B - A)')
+    ax.grid(True, linestyle='--', alpha=0.5)
+    plt.tight_layout()
+    plt.savefig('qq_plot_ejercicio1.png', dpi=150)
+    plt.show()
+
+    print("=== APARTADO 1a: DIFERENCIAS FOLD A FOLD Y NORMALIDAD ===")
+    print(df_cv.to_string(index=False))
+    print(f"\nFolds donde Modelo B > Modelo A : {folds_b_mejor}/{n}")
+    print(f"Accuracy media Modelo A         : {media_a:.4f} ({media_a*100:.2f}%)")
+    print(f"Accuracy media Modelo B         : {media_b:.4f} ({media_b*100:.2f}%)")
+    print(f"Diferencia media (B - A)        : {media_diff:.6f} ({media_diff*100:+.2f} pp)")
+    print(f"Mediana de diferencias          : {mediana_diff:.6f} ({mediana_diff*100:+.2f} pp)")
+    print(f"Desviación típica (s_diff)      : {std_diff:.6f}")
+    print(f"Mínimo / Máximo                 : {diff.min():.4f} (fold {df_cv.loc[diff.idxmin(), 'fold']}) / {diff.max():.4f} (fold {df_cv.loc[diff.idxmax(), 'fold']})")
+    print(f"IC 95% diferencia media         : [{ic_low:.6f}, {ic_high:.6f}]")
+    print(f"Shapiro-Wilk                    : W = {w_shapiro:.4f}, p-valor = {p_shapiro:.4f}")
+    print(f"Correlación Q-Q (R^2)           : R = {r_qq:.4f} (R^2 = {r_qq**2:.4f})")
+
+    # ==============================================================================
+    # 3. APARTADO 1b: CONTRASTE t PAREADO Y TEST DE RANGOS CON SIGNO DE WILCOXON
+    # ==============================================================================
+    t_stat, p_t = stats.ttest_rel(df_cv['accuracy_modelo_b'], df_cv['accuracy_modelo_a'])
+    w_wilcoxon, p_wilcoxon = stats.wilcoxon(diff, alternative='two-sided')
+
+    print("\n=== APARTADO 1b: CONTRASTES PAREADOS (t DE STUDENT Y WILCOXON) ===")
+    print(f"Contraste t pareado (gl={df_gl})      : t = {t_stat:.4f}, p-valor = {p_t:.6f}")
+    print(f"Test de Wilcoxon (bilateral)    : W = {w_wilcoxon:.4f}, p-valor = {p_wilcoxon:.6f}")
+
+    # ==============================================================================
+    # 4. TABLA RESUMEN EJERCICIO 1 (MISMO ESTILO QUE EJERCICIO 2)
+    # ==============================================================================
+    tabla_ej1 = pd.DataFrame({
+        'Prueba / Métrica': [
+            'Diferencia media (B - A)',
+            'Mediana de diferencias',
+            'Desviación típica (s_diff)',
+            'IC 95% de la diferencia media',
+            'Shapiro-Wilk (normalidad)',
+            'Contraste t pareado (gl=9)',
+            'Rangos con signo de Wilcoxon'
+        ],
+        'Resultado': [
+            f"+{media_diff*100:.2f} pp ({media_diff:.6f})",
+            f"+{mediana_diff*100:.2f} pp ({mediana_diff:.6f})",
+            f"{std_diff:.6f}",
+            f"[{ic_low:.4f}, {ic_high:.4f}]",
+            f"W = {w_shapiro:.4f}, p = {p_shapiro:.4f}",
+            f"t = {t_stat:.4f}, p = {p_t:.6f}",
+            f"W = {w_wilcoxon:.1f}, p = {p_wilcoxon:.6f}"
+        ]
+    })
+
+    print("\n=== TABLA RESUMEN EJERCICIO 1 ===")
+    print(tabla_ej1.to_string(index=False))
+        
+
+
 
 if 2 in ejercicios:
     print('\n====EJERCICIO 2====\n')
